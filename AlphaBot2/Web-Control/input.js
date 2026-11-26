@@ -2,11 +2,6 @@
 // Publishes window.Controls for the HUD and sends /drive at 20 Hz while a source is active.
 (function () {
     var SEND_INTERVAL_MS = 50;
-    var DEAD_ZONE = 0.15;
-    var MIN_DUTY = 18;        // motors stall below roughly this duty cycle
-    var CRUISE_DUTY = 55;
-    var BOOST_DUTY = 100;
-    var TURN_SCALE = 0.7;
     var HOLD_TO_SET_HOME_MS = 1500;
     var KEYBOARD_IDLE_MS = 1000;
     var KEEPALIVE_MS = 200;   // resend an unchanged command this often; robot stops after 500 ms of silence
@@ -21,6 +16,8 @@
         estop: false,
         boost: 0,
         cmd: { left: 0, right: 0, pan: 0, tilt: 0, beep: false },
+        // Replaced by the robot's saved values (settings.js); same defaults as the server.
+        settings: { min_power: 8, cruise_power: 55, boost_power: 100, curve: 2.0, turn: 0.7, dead_zone: 0.15 },
         onAction: function () {}   // set by the HUD: (name) => void
     };
 
@@ -31,13 +28,15 @@
     var yDownAt = 0, yHandled = false;
 
     function deadZone(v) {
-        var a = Math.abs(v || 0);
-        return a < DEAD_ZONE ? 0 : Math.sign(v) * (a - DEAD_ZONE) / (1 - DEAD_ZONE);
+        var a = Math.abs(v || 0), dz = C.settings.dead_zone;
+        return a < dz ? 0 : Math.sign(v) * (a - dz) / (1 - dz);
     }
 
     function toDuty(v, maxDuty) {
         if (Math.abs(v) < 0.01) return 0;
-        return Math.round(Math.sign(v) * (MIN_DUTY + (maxDuty - MIN_DUTY) * Math.abs(v)));
+        var min = Math.min(C.settings.min_power, maxDuty);
+        var shaped = Math.pow(Math.abs(v), C.settings.curve);
+        return Math.round(Math.sign(v) * (min + (maxDuty - min) * shaped));
     }
 
     function findPad() {
@@ -100,14 +99,15 @@
         if (input.stop) C.estop = true;
         else if (C.estop && input.x === 0 && input.y === 0) C.estop = false;
 
-        var throttle = -input.y, turn = input.x * TURN_SCALE;
+        var throttle = -input.y, turn = input.x * C.settings.turn;
         var left = throttle + turn, right = throttle - turn;
         var biggest = Math.max(1, Math.abs(left), Math.abs(right));
         left /= biggest; right /= biggest;
         if (C.estop) left = right = 0;
 
         C.boost = input.boost;
-        var maxDuty = CRUISE_DUTY + (BOOST_DUTY - CRUISE_DUTY) * input.boost;
+        var cruise = C.settings.cruise_power;
+        var maxDuty = cruise + (Math.max(cruise, C.settings.boost_power) - cruise) * input.boost;
         C.cmd = {
             left: toDuty(left, maxDuty), right: toDuty(right, maxDuty),
             pan: input.pan, tilt: input.tilt, beep: input.beep

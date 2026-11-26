@@ -53,7 +53,23 @@ The HOME, SET HOME and STOP buttons on the page do the same. The home position i
 | Bottom left | Camera angles (from home), home offset from the servo center (`ZERO`), onboard joystick |
 | Red box | Warnings: link lost, ESTOP, proximity, obstacle, battery low, low voltage, CPU hot, no video |
 
-The robot stops by itself if no input arrives for 0.5 s (Wi-Fi drop, tab hidden or closed, controller off). Tune speeds and the dead zone at the top of `AlphaBot2/Web-Control/input.js`. All telemetry is also available as JSON at `/state`.
+The robot stops by itself if no input arrives for 0.5 s (Wi-Fi drop, tab hidden or closed, controller off).
+
+### Settings
+
+The SETUP button (or `http://localhost:8000/#setup`) opens a panel to tune the driving feel. Changes apply at once and are saved on the Pi in `~/.config/alphabot2/settings.json`, so they work from any browser. The graph shows stick position (left to right) against motor power.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Min power | 8% | Power at the slightest stick push. If the motors only hum at low stick, raise it. |
+| Cruise power | 55% | Power at full stick |
+| Boost power | 100% | Power at full stick with RT / Shift |
+| Stick curve | 2.0 | 1 = linear. Higher = small stick movements give small speed changes. |
+| Turn rate | 70% | How sharply the left stick steers |
+| Dead zone | 15% | Stick travel ignored around the center |
+| Camera speed | 15 | How fast the right stick moves the camera |
+
+To drive slower overall, lower cruise power. For finer control at low speed, raise the stick curve. All telemetry is also available as JSON at `/state`.
 
 ## What `setup.sh` does
 

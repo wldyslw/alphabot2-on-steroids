@@ -20,7 +20,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_FILE = os.path.expanduser("~/.config/alphabot2/settings.json")
 
 DRIVE_TIMEOUT = 0.5      # stop if no /drive arrives for this long
-SERVO_MAX_STEP = 15      # pulse change per 20 ms tick at full stick
 SERVO_MIN, SERVO_MAX = 500, 2500
 WATCH_TIMEOUT = 3        # read sensors only while a page polled /state this recently
 SENSOR_PERIOD = 0.1
@@ -68,6 +67,35 @@ def save_settings(settings):
 
 settings = load_settings()
 home = settings.get("home", {"pan": 1500, "tilt": 1500})
+
+# Driving feel, tuned from the HUD settings panel. Limits: (min, max).
+CONTROL_LIMITS = {
+    "min_power": (0, 60),       # % duty for the slightest stick push
+    "cruise_power": (10, 100),  # % duty at full stick
+    "boost_power": (10, 100),   # % duty at full stick with RT / Shift
+    "curve": (1.0, 3.0),        # 1 = linear, higher = finer control near the stick center
+    "turn": (0.2, 1.0),         # how sharply the left stick steers
+    "dead_zone": (0.0, 0.4),
+    "camera_speed": (1, 40),    # servo pulse change per 20 ms at full stick
+}
+CONTROL_DEFAULTS = {
+    "min_power": 8, "cruise_power": 55, "boost_power": 100,
+    "curve": 2.0, "turn": 0.7, "dead_zone": 0.15, "camera_speed": 15,
+}
+
+
+def clean_controls(values):
+    out = {}
+    for key, (low, high) in CONTROL_LIMITS.items():
+        if key in values:
+            try:
+                out[key] = round(max(low, min(high, float(values[key]))), 2)
+            except (TypeError, ValueError):
+                pass
+    return out
+
+
+controls = {**CONTROL_DEFAULTS, **clean_controls(settings.get("controls", {}))}
 
 state = {
     "pan": home["pan"], "tilt": home["tilt"],   # servo pulses (us)
@@ -281,8 +309,8 @@ def drive():
     with lock:
         set_wheels(clamp(float(data.get("left", 0)), -100, 100),
                    clamp(float(data.get("right", 0)), -100, 100))
-        state["pan_rate"] = round(-clamp(float(data.get("pan", 0)), -1, 1) * SERVO_MAX_STEP)
-        state["tilt_rate"] = round(clamp(float(data.get("tilt", 0)), -1, 1) * SERVO_MAX_STEP)
+        state["pan_rate"] = round(-clamp(float(data.get("pan", 0)), -1, 1) * controls["camera_speed"])
+        state["tilt_rate"] = round(clamp(float(data.get("tilt", 0)), -1, 1) * controls["camera_speed"])
         beep = bool(data.get("beep"))
         if beep != state["beep"]:
             GPIO.output(BUZ, GPIO.HIGH if beep else GPIO.LOW)
@@ -316,6 +344,21 @@ def home_set():
         save_settings(settings)
     print("camera home set to", home, flush=True)
     return home
+
+
+@get("/settings")
+def get_settings():
+    return {"controls": controls, "defaults": CONTROL_DEFAULTS,
+            "limits": {k: list(v) for k, v in CONTROL_LIMITS.items()}}
+
+
+@post("/settings")
+def set_settings():
+    with lock:
+        controls.update(clean_controls(body_json()))
+        settings["controls"] = dict(controls)
+        save_settings(settings)
+    return get_settings()
 
 
 @get("/state")
