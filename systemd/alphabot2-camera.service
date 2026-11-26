@@ -1,0 +1,14 @@
+[Unit]
+Description=AlphaBot2 camera MJPEG stream (port 8080)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=@USER@
+WorkingDirectory=@HOME@/AlphaBot2
+ExecStart=@HOME@/alphabot2-venv/bin/python @HOME@/AlphaBot2/camera_stream.py 8080
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

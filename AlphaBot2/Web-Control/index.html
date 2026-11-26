@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AlphaBot2 HUD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+    :root {
+        --hud: #3dff7a;
+        --hud-dim: rgba(61, 255, 122, 0.45);
+        --warn: #ff4d3d;
+        --font: "Share Tech Mono", ui-monospace, Menlo, monospace;
+    }
+    html, body {
+        margin: 0; height: 100%; overflow: hidden;
+        background: #000; color: var(--hud); font-family: var(--font);
+        user-select: none; -webkit-user-select: none;
+    }
+    #video {
+        position: fixed; inset: 0; width: 100%; height: 100%;
+        object-fit: cover; filter: saturate(0.75) contrast(1.05);
+    }
+    #shade {
+        position: fixed; inset: 0; pointer-events: none;
+        background:
+            radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.55) 100%),
+            repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.12) 0 1px, transparent 1px 3px);
+    }
+    #hud { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    #panel {
+        position: fixed; right: 20px; bottom: 34px;
+        display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end;
+    }
+    #panel button {
+        font: 15px var(--font); letter-spacing: 2px;
+        color: var(--hud); background: rgba(0, 20, 8, 0.35);
+        border: 1px solid var(--hud-dim); padding: 8px 14px; cursor: pointer;
+        text-shadow: 0 0 6px var(--hud);
+    }
+    #panel button:hover { border-color: var(--hud); background: rgba(61, 255, 122, 0.12); }
+    #panel button.warn { color: var(--warn); border-color: var(--warn); text-shadow: 0 0 6px var(--warn); }
+    #help {
+        position: fixed; left: 50%; bottom: 6px; transform: translateX(-50%);
+        font-size: 12px; opacity: 0.6; white-space: nowrap; text-shadow: 0 0 4px #000;
+    }
+    @media (max-width: 700px) { #help { display: none; } }
+</style>
+</head>
+<body>
+<img id="video" alt="">
+<div id="shade"></div>
+<canvas id="hud"></canvas>
+<div id="panel">
+    <button id="btn-home" title="Move camera to home (Y / H)">HOME</button>
+    <button id="btn-sethome" title="Save current camera position as home (hold Y / Shift+H)">SET HOME</button>
+    <button id="btn-stop" class="warn" title="Stop motors (B)">STOP</button>
+</div>
+<div id="help">PAD: L-STICK DRIVE · RT BOOST · R-STICK CAM · A HORN · B STOP · Y HOME (HOLD: SET) &nbsp;|&nbsp; KBD: WASD · SHIFT · ARROWS · SPACE · B · H (SHIFT+H: SET)</div>
+<script src="input.js"></script>
+<script src="hud.js"></script>
+</body>
+</html>
