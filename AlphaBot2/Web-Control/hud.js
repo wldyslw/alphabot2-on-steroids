@@ -24,6 +24,7 @@
             .then(function (r) { return r.json(); })
             .then(function (d) {
                 data = d;
+                maybeGoDirect(d.video_host);
                 lastOk = performance.now();
                 var rtt = lastOk - t0;
                 latency = latency == null ? rtt : latency * 0.8 + rtt * 0.2;
@@ -33,10 +34,22 @@
     }
     setInterval(poll, POLL_MS);
 
+    // Video goes straight to the Pi's LAN address when possible: through the SSH tunnel
+    // the Pi spends a lot of CPU encrypting it. Falls back to the page's own host.
+    var directHost = null, directFailed = false;
+    function videoHost() { return directHost && !directFailed ? directHost : location.hostname; }
     function startVideo() {
-        video.src = "http://" + location.hostname + ":8080/?action=stream&t=" + Date.now();
+        video.src = "http://" + videoHost() + ":8080/?action=stream&t=" + Date.now();
     }
-    video.onerror = function () { setTimeout(startVideo, 2000); };
+    function maybeGoDirect(host) {
+        if (!host || directHost || host === location.hostname) return;
+        directHost = host;
+        startVideo();
+    }
+    video.onerror = function () {
+        if (directHost && !directFailed) directFailed = true;
+        setTimeout(startVideo, 2000);
+    };
     startVideo();
 
     function post(url) { return fetch(url, { method: "POST" }); }

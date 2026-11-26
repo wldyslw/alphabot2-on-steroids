@@ -65,8 +65,31 @@ The robot stops by itself if no input arrives for 0.5 s (Wi-Fi drop, tab hidden 
 | Packages | `python3-rpi-lgpio` (drop-in `RPi.GPIO` that works on new kernels), `python3-picamera2`, `python3-smbus`, `python3-bottle`, `i2c-tools` |
 | venv | `~/alphabot2-venv` with system packages + `rpi_ws281x` from pip |
 | Services | `alphabot2-camera` (port 8080) and `alphabot2-web` (port 8000), started on boot |
+| Power saving | CPU at 900 MHz, Bluetooth off, Ethernet off, boot to console (no desktop). See [Battery life](#battery-life). |
 
 A backup of the original boot config is kept at `/boot/firmware/config.txt.bak-alphabot2`.
+
+## Battery life
+
+A Pi 4 uses about 2.5-3 W even when idle, which drains the two small Li-ion cells in about an hour or two. To stretch that:
+
+- The camera runs only while someone watches the stream (it stops 5 s after the last viewer), at 15 fps.
+- The web server reads sensors only while a page is open.
+- The HUD loads video straight from the Pi's IP, not through the SSH tunnel (encrypting video cost the Pi a lot of CPU).
+- An idle controller sends a keep-alive 5 times a second instead of 20.
+- `setup.sh` sets `arm_freq=900` and `dtoverlay=disable-bt`, turns off Ethernet (`alphabot2-powersave` service) and the desktop.
+
+With the HUD open, Pi CPU use dropped from about 60% of one core at 1.5 GHz to about 28% at 900 MHz.
+
+To undo a part:
+
+| Undo | Command |
+|---|---|
+| Desktop | `sudo systemctl set-default graphical.target && sudo reboot` |
+| Ethernet | `sudo systemctl disable --now alphabot2-powersave` |
+| CPU clock, Bluetooth | Remove `arm_freq=900` / `dtoverlay=disable-bt` from `/boot/firmware/config.txt`, reboot, and `sudo systemctl enable --now bluetooth` |
+
+A Pi Zero 2 W (about 0.6 W idle) or Pi 3A+ (about 1.1 W) fits the AlphaBot2 board and lasts much longer. The Zero needs a 22-pin camera cable.
 
 ## Differences from the Waveshare wiki
 
@@ -135,6 +158,6 @@ sudo systemctl stop alphabot2-web    # start it again with: sudo systemctl start
 ## Troubleshooting
 
 - **A wheel turns the wrong way:** swap `ain1`/`ain2` (left) or `bin1`/`bin2` (right) in `AlphaBot2.py` / `AlphaBot.py`.
-- **Pi turns off when the motors start:** the 18650 cells are low. A Pi 4 plus motors draws a lot of current. Charge the cells, or power the Pi from USB-C while working at the desk (the motors still need the battery).
+- **Pi turns off when the motors start:** the cells are low. A Pi 4 plus motors draws a lot of current. Charge the cells, or power the Pi from USB-C while working at the desk (the motors still need the battery).
 - **No `0x40` in `sudo i2cdetect -y 1`:** I2C is off or the board is not seated on the GPIO header.
 - **Service logs:** `journalctl -u alphabot2-web -u alphabot2-camera -f`

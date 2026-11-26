@@ -11,27 +11,26 @@ REBOOT=0
 
 echo "==> Boot config ($CONFIG)"
 [ -f "$CONFIG.bak-alphabot2" ] || sudo cp "$CONFIG" "$CONFIG.bak-alphabot2"
-if ! grep -q '^dtparam=i2c_arm=on' "$CONFIG"; then
-    if grep -q '^#dtparam=i2c_arm=on' "$CONFIG"; then
-        sudo sed -i 's/^#dtparam=i2c_arm=on/dtparam=i2c_arm=on/' "$CONFIG"
+# set_config LINE KEY_REGEX: replace the (maybe commented) line matching KEY_REGEX, or append it.
+set_config() {
+    local line="$1" key="$2"
+    grep -qx "$line" "$CONFIG" && return
+    if grep -qE "^#?${key}" "$CONFIG"; then
+        sudo sed -i -E "0,/^#?${key}.*/s//${line}/" "$CONFIG"
     else
-        echo 'dtparam=i2c_arm=on' | sudo tee -a "$CONFIG" >/dev/null
+        printf '[all]\n%s\n' "$line" | sudo tee -a "$CONFIG" >/dev/null
     fi
     REBOOT=1
-fi
-if ! grep -q '^dtparam=audio=off' "$CONFIG"; then
-    if grep -q '^dtparam=audio=on' "$CONFIG"; then
-        sudo sed -i 's/^dtparam=audio=on/dtparam=audio=off/' "$CONFIG"
-    else
-        echo 'dtparam=audio=off' | sudo tee -a "$CONFIG" >/dev/null
-    fi
-    REBOOT=1
-fi
+}
+
+set_config 'dtparam=i2c_arm=on' 'dtparam=i2c_arm='
+# WS2812 LEDs on GPIO18 need the PWM block that analog audio uses.
+set_config 'dtparam=audio=off' 'dtparam=audio='
 # Joystick uses GPIO 7-11 (the SPI0 pins), so SPI must stay off.
-if grep -q '^dtparam=spi=on' "$CONFIG"; then
-    sudo sed -i 's/^dtparam=spi=on/#dtparam=spi=on/' "$CONFIG"
-    REBOOT=1
-fi
+set_config '#dtparam=spi=on' 'dtparam=spi='
+# Battery life: lower CPU clock (voltage follows) and no Bluetooth.
+set_config 'arm_freq=900' 'arm_freq='
+set_config 'dtoverlay=disable-bt' 'dtoverlay=disable-bt'
 grep -q '^i2c-dev' /etc/modules || echo i2c-dev | sudo tee -a /etc/modules >/dev/null
 
 echo "==> System packages"
@@ -52,7 +51,16 @@ for unit in "$HERE"/systemd/*.service; do
         | sudo tee "/etc/systemd/system/$(basename "$unit")" >/dev/null
 done
 sudo systemctl daemon-reload
-sudo systemctl enable alphabot2-camera alphabot2-web >/dev/null 2>&1
+sudo systemctl enable alphabot2-camera alphabot2-web alphabot2-powersave >/dev/null 2>&1
+sudo systemctl start alphabot2-powersave
+
+echo "==> Power saving"
+sudo systemctl disable --now hciuart bluetooth >/dev/null 2>&1 || true
+if [ "$(systemctl get-default)" != multi-user.target ]; then
+    # No desktop: boot to console (undo with: sudo systemctl set-default graphical.target)
+    sudo systemctl set-default multi-user.target >/dev/null
+    REBOOT=1
+fi
 
 if [ "$REBOOT" = 1 ]; then
     echo "==> Boot config changed: rebooting in 5 s (Ctrl-C to skip)"

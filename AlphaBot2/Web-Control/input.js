@@ -9,6 +9,7 @@
     var TURN_SCALE = 0.7;
     var HOLD_TO_SET_HOME_MS = 1500;
     var KEYBOARD_IDLE_MS = 1000;
+    var KEEPALIVE_MS = 200;   // resend an unchanged command this often; robot stops after 500 ms of silence
 
     var BTN = { A: 0, B: 1, Y: 3, RT: 7 };
     var AX = { LX: 0, LY: 1, RX: 2, RY: 3 };
@@ -26,6 +27,7 @@
     var keys = {};
     var lastKeyTime = 0;
     var inFlight = false;
+    var lastSent = "", lastSentAt = 0;
     var yDownAt = 0, yHandled = false;
 
     function deadZone(v) {
@@ -74,9 +76,12 @@
     }
 
     function send() {
-        if (inFlight) return;
+        var body = JSON.stringify(C.cmd), now = performance.now();
+        if (inFlight || (body === lastSent && now - lastSentAt < KEEPALIVE_MS)) return;
         inFlight = true;
-        fetch("/drive", { method: "POST", body: JSON.stringify(C.cmd) })
+        lastSent = body;
+        lastSentAt = now;
+        fetch("/drive", { method: "POST", body: body })
             .catch(function () {})
             .then(function () { inFlight = false; });
     }

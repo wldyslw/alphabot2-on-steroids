@@ -3,12 +3,14 @@
 import glob
 import json
 import os
+import subprocess
 import threading
 import time
 from socketserver import ThreadingMixIn
 from wsgiref.simple_server import WSGIServer
 
 import RPi.GPIO as GPIO
+import lgpio
 from bottle import get, post, request, response, run, static_file
 
 from AlphaBot import AlphaBot
@@ -20,6 +22,9 @@ SETTINGS_FILE = os.path.expanduser("~/.config/alphabot2/settings.json")
 DRIVE_TIMEOUT = 0.5      # stop if no /drive arrives for this long
 SERVO_MAX_STEP = 15      # pulse change per 20 ms tick at full stick
 SERVO_MIN, SERVO_MAX = 500, 2500
+WATCH_TIMEOUT = 3        # read sensors only while a page polled /state this recently
+SENSOR_PERIOD = 0.1
+LINE_EVERY = 3           # read line sensors every Nth sensor cycle
 
 BUZ = 4
 TRIG, ECHO = 22, 27
@@ -30,12 +35,6 @@ JOYSTICK = {"center": 7, "up": 8, "right": 9, "left": 10, "down": 11}
 GPIO.setmode(GPIO.BCM)
 GPIO.setwarnings(False)
 GPIO.setup(BUZ, GPIO.OUT, initial=GPIO.LOW)
-GPIO.setup(TRIG, GPIO.OUT, initial=GPIO.LOW)
-GPIO.setup(ECHO, GPIO.IN)
-GPIO.setup(ADC_CLK, GPIO.OUT)
-GPIO.setup(ADC_ADDR, GPIO.OUT)
-GPIO.setup(ADC_CS, GPIO.OUT, initial=GPIO.HIGH)
-GPIO.setup(ADC_DOUT, GPIO.IN, GPIO.PUD_UP)
 for pin in (IR_RIGHT, IR_LEFT, *JOYSTICK.values()):
     GPIO.setup(pin, GPIO.IN, GPIO.PUD_UP)
 
@@ -72,6 +71,21 @@ state = {
     "drive_active": False, "last_drive": 0.0,
 }
 sensors = {}
+last_state_request = 0.0
+lan_ip_cache = {"ip": None, "at": 0.0}
+
+
+def lan_ip():
+    """The Pi's LAN address, so the page can load video directly instead of through the SSH tunnel."""
+    now = time.monotonic()
+    if now - lan_ip_cache["at"] > 30:
+        try:
+            out = subprocess.run(["hostname", "-I"], capture_output=True, text=True, timeout=2).stdout
+            lan_ip_cache["ip"] = (out.split() or [None])[0]
+        except (OSError, subprocess.SubprocessError):
+            pass
+        lan_ip_cache["at"] = now
+    return lan_ip_cache["ip"]
 
 
 def clamp(value, low, high):
@@ -99,32 +113,51 @@ def stop_all():
 
 # ---------- sensors ----------
 
+# Ultrasonic and ADC pins use lgpio directly: the RPi.GPIO shim is ~4x slower per call,
+# and kernel edge timestamps time the echo without a busy loop.
+chip = lgpio.gpiochip_open(0)
+for pin, level in ((TRIG, 0), (ADC_CLK, 0), (ADC_ADDR, 0), (ADC_CS, 1)):
+    lgpio.gpio_claim_output(chip, pin, level)
+lgpio.gpio_claim_input(chip, ADC_DOUT, lgpio.SET_PULL_UP)
+lgpio.gpio_claim_alert(chip, ECHO, lgpio.BOTH_EDGES)
+
+echo = {"rise": None, "width": None, "done": threading.Event()}
+
+
+def on_echo(_chip, _gpio, level, tick):
+    if level == 1:
+        echo["rise"] = tick
+    elif level == 0 and echo["rise"] is not None:
+        echo["width"] = (tick - echo["rise"]) / 1e9
+        echo["done"].set()
+
+
+echo_callback = lgpio.callback(chip, ECHO, lgpio.BOTH_EDGES, on_echo)
+
+
 def read_distance_cm():
-    GPIO.output(TRIG, GPIO.HIGH)
+    echo["rise"] = None
+    echo["done"].clear()
+    lgpio.gpio_write(chip, TRIG, 1)
     time.sleep(0.00001)
-    GPIO.output(TRIG, GPIO.LOW)
-    start = time.perf_counter()
-    while not GPIO.input(ECHO):
-        if time.perf_counter() - start > 0.03:
-            return None
-    rise = time.perf_counter()
-    while GPIO.input(ECHO):
-        if time.perf_counter() - rise > 0.03:
-            return None
-    return round((time.perf_counter() - rise) * 17150, 1)
+    lgpio.gpio_write(chip, TRIG, 0)
+    if not echo["done"].wait(0.04):
+        return None
+    return round(echo["width"] * 17150, 1)
 
 
 def adc_cycle(address):
     """One TLC1543 transfer: sends the next address, returns the previous conversion."""
+    write, read = lgpio.gpio_write, lgpio.gpio_read
     value = 0
-    GPIO.output(ADC_CS, GPIO.LOW)
+    write(chip, ADC_CS, 0)
     for i in range(12):
-        GPIO.output(ADC_ADDR, GPIO.HIGH if i < 4 and (address >> (3 - i)) & 1 else GPIO.LOW)
-        value = (value << 1) | GPIO.input(ADC_DOUT)
-        GPIO.output(ADC_CLK, GPIO.HIGH)
-        GPIO.output(ADC_CLK, GPIO.LOW)
+        write(chip, ADC_ADDR, (address >> (3 - i)) & 1 if i < 4 else 0)
+        value = (value << 1) | read(chip, ADC_DOUT)
+        write(chip, ADC_CLK, 1)
+        write(chip, ADC_CLK, 0)
     time.sleep(0.0001)
-    GPIO.output(ADC_CS, GPIO.HIGH)
+    write(chip, ADC_CS, 1)
     return value >> 2
 
 
@@ -160,23 +193,29 @@ def read_system():
 
 
 def sensor_loop():
-    system, last_system = {}, 0.0
+    global sensors
+    system, last_system, line, cycle = {}, 0.0, None, 0
     while True:
         now = time.monotonic()
+        if now - last_state_request > WATCH_TIMEOUT:
+            sensors = {}
+            time.sleep(0.5)
+            continue
         if now - last_system > 1:
             system, last_system = read_system(), now
+        if cycle % LINE_EVERY == 0:
+            line = read_adc([0, 1, 2, 3, 4])
+        cycle += 1
         data = {
             "distance": read_distance_cm(),
             "obstacle_left": GPIO.input(IR_LEFT) == 0,
             "obstacle_right": GPIO.input(IR_RIGHT) == 0,
             "joystick": [name for name, pin in JOYSTICK.items() if GPIO.input(pin) == 0],
+            "line": line,
             "system": system,
         }
-        line = read_adc([0, 1, 2, 3, 4, 10])
-        data["line"], data["adc10"] = line[:5], line[5]
-        sensors.clear()
-        sensors.update(data)
-        time.sleep(0.08)
+        sensors = data
+        time.sleep(max(0.0, SENSOR_PERIOD - (time.monotonic() - now)))
 
 
 # ---------- control loop (servos + safety stop) ----------
@@ -263,11 +302,14 @@ def home_set():
 
 @get("/state")
 def get_state():
+    global last_state_request
+    last_state_request = time.monotonic()
     response.content_type = "application/json"
     response.set_header("Cache-Control", "no-store")
     with lock:
         motion = {k: state[k] for k in ("pan", "tilt", "left", "right", "beep", "drive_active")}
-    return json.dumps({"motion": motion, "home": home, "sensors": sensors, "time": time.time()})
+    return json.dumps({"motion": motion, "home": home, "sensors": sensors,
+                       "video_host": lan_ip(), "time": time.time()})
 
 
 class ThreadingWSGIServer(ThreadingMixIn, WSGIServer):
