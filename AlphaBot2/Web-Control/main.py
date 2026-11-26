@@ -106,20 +106,20 @@ state = {
 }
 sensors = {}
 last_state_request = 0.0
-lan_ip_cache = {"ip": None, "at": 0.0}
+ip_cache = {"ips": [], "at": 0.0}
 
 
-def lan_ip():
-    """The Pi's LAN address, so the page can load video directly instead of through the SSH tunnel."""
+def own_ips():
+    """The Pi's IPv4 addresses (LAN, Tailscale), so the page can load video directly instead of through the SSH tunnel."""
     now = time.monotonic()
-    if now - lan_ip_cache["at"] > 30:
+    if now - ip_cache["at"] > 30:
         try:
             out = subprocess.run(["hostname", "-I"], capture_output=True, text=True, timeout=2).stdout
-            lan_ip_cache["ip"] = (out.split() or [None])[0]
+            ip_cache["ips"] = [ip for ip in out.split() if ":" not in ip]
         except (OSError, subprocess.SubprocessError):
             pass
-        lan_ip_cache["at"] = now
-    return lan_ip_cache["ip"]
+        ip_cache["at"] = now
+    return ip_cache["ips"]
 
 
 def clamp(value, low, high):
@@ -370,7 +370,7 @@ def get_state():
     with lock:
         motion = {k: state[k] for k in ("pan", "tilt", "left", "right", "beep", "drive_active")}
     return json.dumps({"motion": motion, "home": home, "sensors": sensors,
-                       "video_host": lan_ip(), "time": time.time()})
+                       "video_hosts": own_ips(), "time": time.time()})
 
 
 class ThreadingWSGIServer(ThreadingMixIn, WSGIServer):

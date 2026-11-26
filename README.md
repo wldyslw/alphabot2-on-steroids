@@ -71,6 +71,29 @@ The SETUP button (or `http://localhost:8000/#setup`) opens a panel to tune the d
 
 To drive slower overall, lower cruise power. For finer control at low speed, raise the stick curve. All telemetry is also available as JSON at `/state`.
 
+## Remote access (Tailscale)
+
+With [Tailscale](https://tailscale.com) the panel works from anywhere, and over HTTPS, so the controller works without the SSH tunnel. Open:
+
+```
+https://alphabot2.<your-tailnet>.ts.net
+```
+
+Your computer must be on the same tailnet. `tailscale serve` gives the Pi a real HTTPS certificate (the first visit takes a few seconds while it is issued) and is reachable only from inside your tailnet. The video comes from the same address under `/video`.
+
+One-time setup on the Pi:
+
+```sh
+curl -fsSL https://pkgs.tailscale.com/stable/debian/trixie.noarmor.gpg | sudo tee /usr/share/keyrings/tailscale-archive-keyring.gpg >/dev/null
+curl -fsSL https://pkgs.tailscale.com/stable/debian/trixie.tailscale-keyring.list | sudo tee /etc/apt/sources.list.d/tailscale.list
+sudo apt-get update && sudo apt-get install -y tailscale
+sudo tailscale up --hostname=alphabot2          # open the printed URL to approve the device
+sudo tailscale serve --bg http://127.0.0.1:8000
+sudo tailscale serve --bg --set-path /video http://127.0.0.1:8080
+```
+
+MagicDNS and HTTPS certificates must be enabled for the tailnet (Tailscale admin console, DNS page). `connect.sh` still works over Tailscale with an SSH host that points to the Pi's tailnet name, but the HTTPS address is simpler.
+
 ## What `setup.sh` does
 
 | Step | Detail |
