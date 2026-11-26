@@ -3,7 +3,7 @@
     var HUD = "#3dff7a", DIM = "rgba(61,255,122,0.45)", WARN = "#ff4d3d";
     var FONT = '"Share Tech Mono", ui-monospace, Menlo, monospace';
     var POLL_MS = 100, LINK_LOST_MS = 1500;
-    var PROXIMITY_CM = 20, CPU_HOT_C = 75;
+    var PROXIMITY_CM = 20, CPU_HOT_C = 75, BATT_LOW_V = 6.6;
 
     var canvas = document.getElementById("hud");
     var ctx = canvas.getContext("2d");
@@ -243,6 +243,11 @@
         var home = (data && data.home) || { pan: 1500, tilt: 1500 };
         var sn = (data && data.sensors) || {};
         var sys = sn.system || {};
+        var batt = link ? sn.battery : null;
+        var battLow = !!(batt && !batt.saturated && batt.volts < BATT_LOW_V);
+        var battLine = !batt ? ["BATT --", DIM]
+            : batt.saturated ? ["BATT OK >" + batt.above.toFixed(1) + "V"]
+            : ["BATT " + batt.volts.toFixed(2) + "V " + batt.percent + "%", battLow ? WARN : HUD];
 
         // Angles are relative to the saved home position: home is heading 000, level horizon.
         var hdg = (home.pan - m.pan) * DEG_PER_US, pitch = (home.tilt - m.tilt) * DEG_PER_US;
@@ -282,7 +287,8 @@
             ["WIFI " + (sys.wifi_dbm != null ? sys.wifi_dbm + " DBM" : "--")],
             ["LOAD " + (sys.load != null ? sys.load.toFixed(2) : "--")],
             ["UP " + (sys.uptime != null ? fmtUptime(sys.uptime) : "--")],
-            sys.undervoltage ? ["PWR LOW", WARN] : ["PWR OK"]
+            sys.undervoltage ? ["PWR LOW", WARN] : ["PWR OK"],
+            battLine
         ], W - 24 * S, 30 * S, "right");
 
         block([
@@ -297,6 +303,7 @@
         if (C.estop) cautions.push("ESTOP");
         if (near) cautions.push("PROXIMITY");
         if (link && (sn.obstacle_left || sn.obstacle_right)) cautions.push("OBSTACLE");
+        if (battLow) cautions.push("BATT LOW");
         if (sys.undervoltage) cautions.push("LOW VOLTAGE");
         if (sys.cpu_temp > CPU_HOT_C) cautions.push("CPU HOT");
         if (!video.naturalWidth) cautions.push("NO VIDEO");

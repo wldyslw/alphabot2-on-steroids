@@ -49,9 +49,9 @@ The HOME, SET HOME and STOP buttons on the page do the same. The home position i
 | TRK (bottom) | The 5 line sensors (higher = darker surface) |
 | `◀ OBST` / `OBST ▶` | IR obstacle sensors |
 | Top left | Link latency, input source, ESTOP state, boost |
-| Top right | Clock, CPU temperature, Wi-Fi signal, load, uptime, power (Pi under-voltage flag) |
+| Top right | Clock, CPU temperature, Wi-Fi signal, load, uptime, power (Pi under-voltage flag), battery (see [Battery level](#battery-level)) |
 | Bottom left | Camera angles (from home), home offset from the servo center (`ZERO`), onboard joystick |
-| Red box | Warnings: link lost, ESTOP, proximity, obstacle, low voltage, CPU hot, no video |
+| Red box | Warnings: link lost, ESTOP, proximity, obstacle, battery low, low voltage, CPU hot, no video |
 
 The robot stops by itself if no input arrives for 0.5 s (Wi-Fi drop, tab hidden or closed, controller off). Tune speeds and the dead zone at the top of `AlphaBot2/Web-Control/input.js`. All telemetry is also available as JSON at `/state`.
 
@@ -90,6 +90,24 @@ To undo a part:
 | CPU clock, Bluetooth | Remove `arm_freq=900` / `dtoverlay=disable-bt` from `/boot/firmware/config.txt`, reboot, and `sudo systemctl enable --now bluetooth` |
 
 A Pi Zero 2 W (about 0.6 W idle) or Pi 3A+ (about 1.1 W) fits the AlphaBot2 board and lasts much longer. The Zero needs a 22-pin camera cable.
+
+## Battery level
+
+The base board measures the battery on ADC channel 10, through a 10k/10k divider (R9/R10 in the [schematic](https://www.waveshare.com/w/upload/7/72/AlphaBot2-Pi-Schematic.pdf)), so the ADC sees half the battery voltage. The ADC reference is 3.3 V, so the reading is stuck at maximum above 6.6 V. Two Li-ion cells go from 8.4 V (full) to about 6.4 V (empty), so the stock board can only measure the last few percent.
+
+The HUD shows what it can:
+
+| HUD | Meaning |
+|---|---|
+| `BATT OK >6.6V` | Above 6.6 V. Exact level unknown. |
+| `BATT 6.45V 3%` + `BATT LOW` warning | Nearly empty. Stop and charge. |
+
+### Future fix: full-range battery gauge
+
+Either of these makes the HUD show the real voltage and percentage over the whole range.
+
+1. **Resistor mod (cheapest).** Solder a 6.8 kΩ resistor across R10, the lower 10 kΩ resistor between A10 and GND on the base board. The divider becomes 10k : 4.05k, so 8.4 V reads as 2.42 V (about 11 mV per ADC step). Then set `BATTERY_DIVIDER = 3.47` in `AlphaBot2/Web-Control/main.py` (or the measured `VBAT / V(A10)`, checked with a multimeter).
+2. **INA219 module (best).** Put an INA219 current/voltage sensor in series with the battery's positive wire and connect it to the I2C bus (3.3 V, GND, SDA, SCL, shared with the servo driver at `0x40`; the INA219 is at `0x40`-`0x4F`, so set its address jumpers to a free one, such as `0x41`). It measures voltage, current and power, so the HUD could also show the live power draw and the time left. This needs new code for the sensor.
 
 ## Differences from the Waveshare wiki
 
@@ -148,7 +166,7 @@ sudo systemctl stop alphabot2-web    # start it again with: sudo systemctl start
 | Right motor | BIN1 20, BIN2 21, PWMB 26 |
 | IR obstacle sensors | right 16, left 19 (low = obstacle) |
 | Ultrasonic | TRIG 22, ECHO 27 |
-| Line sensors (TLC1543 ADC) | CS 5, CLK 25, ADDR 24, DOUT 23 |
+| Line sensors (TLC1543 ADC) | CS 5, CLK 25, ADDR 24, DOUT 23. Channels 0-4 = sensors, 10 = battery / 2 |
 | Joystick | center 7, A 8, B 9, C 10, D 11 (low = pressed) |
 | Buzzer | 4 |
 | IR remote receiver | 17 |

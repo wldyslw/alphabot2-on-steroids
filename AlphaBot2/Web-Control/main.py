@@ -24,7 +24,13 @@ SERVO_MAX_STEP = 15      # pulse change per 20 ms tick at full stick
 SERVO_MIN, SERVO_MAX = 500, 2500
 WATCH_TIMEOUT = 3        # read sensors only while a page polled /state this recently
 SENSOR_PERIOD = 0.1
-LINE_EVERY = 3           # read line sensors every Nth sensor cycle
+LINE_EVERY = 3           # read line and battery ADC channels every Nth sensor cycle
+
+# ADC channel 10 sees VBAT through a divider (stock: 10k/10k, so VBAT / 2) against a 3.3 V reference.
+# Stock, it saturates above 6.6 V. See README "Battery level" for the mod that gives a full-range reading.
+ADC_VREF = 3.3
+BATTERY_DIVIDER = 2.0
+BATTERY_EMPTY, BATTERY_FULL = 6.4, 8.4   # 2S Li-ion, volts
 
 BUZ = 4
 TRIG, ECHO = 22, 27
@@ -166,6 +172,16 @@ def read_adc(channels):
     return results[1:]
 
 
+def battery_info(raw):
+    if raw >= 1020:
+        return {"raw": raw, "saturated": True, "volts": None, "percent": None,
+                "above": round(ADC_VREF * BATTERY_DIVIDER, 2)}
+    volts = raw / 1023 * ADC_VREF * BATTERY_DIVIDER
+    percent = (volts - BATTERY_EMPTY) / (BATTERY_FULL - BATTERY_EMPTY) * 100
+    return {"raw": raw, "saturated": False, "volts": round(volts, 2),
+            "percent": round(max(0.0, min(100.0, percent)))}
+
+
 def read_system():
     info = {}
     try:
@@ -194,7 +210,7 @@ def read_system():
 
 def sensor_loop():
     global sensors
-    system, last_system, line, cycle = {}, 0.0, None, 0
+    system, last_system, line, battery, cycle = {}, 0.0, None, None, 0
     while True:
         now = time.monotonic()
         if now - last_state_request > WATCH_TIMEOUT:
@@ -204,7 +220,8 @@ def sensor_loop():
         if now - last_system > 1:
             system, last_system = read_system(), now
         if cycle % LINE_EVERY == 0:
-            line = read_adc([0, 1, 2, 3, 4])
+            adc = read_adc([0, 1, 2, 3, 4, 10])
+            line, battery = adc[:5], battery_info(adc[5])
         cycle += 1
         data = {
             "distance": read_distance_cm(),
@@ -212,6 +229,7 @@ def sensor_loop():
             "obstacle_right": GPIO.input(IR_RIGHT) == 0,
             "joystick": [name for name, pin in JOYSTICK.items() if GPIO.input(pin) == 0],
             "line": line,
+            "battery": battery,
             "system": system,
         }
         sensors = data
