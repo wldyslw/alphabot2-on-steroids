@@ -4,6 +4,8 @@ Setup and demo code for the [Waveshare AlphaBot2-Pi](https://www.waveshare.com/w
 
 The Waveshare wiki and demo code were written for Python 2 and the old camera stack. Many of the steps there no longer work. This repo has the updated steps and the ported code.
 
+Based on the AlphaBot2 demo code by [Waveshare](https://www.waveshare.com), from the [AlphaBot2 wiki](https://www.waveshare.com/wiki/AlphaBot2). See [License](#license) for which parts are original.
+
 ## Quick start
 
 1. Flash Raspberry Pi OS (64-bit) and enable SSH. Add an SSH host alias for the Pi (here: `rpi2`).
@@ -218,3 +220,9 @@ sudo systemctl stop alphabot2-web    # start it again with: sudo systemctl start
 - **Pi turns off when the motors start:** the cells are low. A Pi 4 plus motors draws a lot of current. Charge the cells, or power the Pi from USB-C while working at the desk (the motors still need the battery).
 - **No `0x40` in `sudo i2cdetect -y 1`:** I2C is off or the board is not seated on the GPIO header.
 - **Service logs:** `journalctl -u alphabot2-web -u alphabot2-camera -f`
+
+## License
+
+The original parts of this repo are under the [MIT License](LICENSE): the HUD web control (`AlphaBot2/Web-Control/main.py`, `index.html`, `hud.js`, `input.js`, `settings.js`), `AlphaBot2/camera_stream.py`, the scripts, the systemd units and the docs.
+
+The demo code ported from Waveshare stays the property of [Waveshare](https://www.waveshare.com) and is included here for convenience, under Waveshare's terms. That is `AlphaBot2/python/`, `AlphaBot2/App-Control/`, `AlphaBot2/Bluetooth-Control/`, `AlphaBot2/Web-RGB/`, and `AlphaBot.py` and `PCA9685.py` in `AlphaBot2/Web-Control/`. `AlphaBot2/Web-RGB/jquery.js` is jQuery, under its own MIT license.
