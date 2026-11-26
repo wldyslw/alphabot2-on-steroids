@@ -33,7 +33,7 @@ BATTERY_EMPTY, BATTERY_FULL = 6.4, 8.4   # 2S Li-ion, volts
 
 BUZ = 4
 TRIG, ECHO = 22, 27
-IR_RIGHT, IR_LEFT = 16, 19
+IR_LEFT, IR_RIGHT = 16, 19   # Waveshare names these the other way round; checked on the robot
 ADC_CS, ADC_CLK, ADC_ADDR, ADC_DOUT = 5, 25, 24, 23
 JOYSTICK = {"center": 7, "up": 8, "right": 9, "left": 10, "down": 11}
 

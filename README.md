@@ -203,7 +203,7 @@ sudo systemctl stop alphabot2-web    # start it again with: sudo systemctl start
 |---|---|
 | Left motor | AIN1 12, AIN2 13, PWMA 6 |
 | Right motor | BIN1 20, BIN2 21, PWMB 26 |
-| IR obstacle sensors | right 16, left 19 (low = obstacle) |
+| IR obstacle sensors | left 16, right 19 (low = obstacle). The Waveshare demos name them the other way round. |
 | Ultrasonic | TRIG 22, ECHO 27 |
 | Line sensors (TLC1543 ADC) | CS 5, CLK 25, ADDR 24, DOUT 23. Channels 0-4 = sensors, 10 = battery / 2 |
 | Joystick | center 7, A 8, B 9, C 10, D 11 (low = pressed) |
