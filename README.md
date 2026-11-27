@@ -132,6 +132,27 @@ To undo a part:
 
 A Pi Zero 2 W (about 0.6 W idle) or Pi 3A+ (about 1.1 W) fits the AlphaBot2 board and lasts much longer. The Zero needs a 22-pin camera cable.
 
+## Other Raspberry Pi boards
+
+Tested on a Pi 4B. The AlphaBot2 board talks to the Pi only through the 40-pin header, and every Pi from the 2B on has the same header layout and BCM pin numbers, so the code needs no pin changes. What differs is mounting, the camera cable, Wi-Fi, power and speed.
+
+| Board | Fits the board | Camera cable | Wi-Fi | Idle power (approx.) | Verdict |
+|---|---|---|---|---|---|
+| **Pi 4B** (1-8 GB) | Yes (58 x 49 mm holes) | Standard 15-pin | 2.4 + 5 GHz | ~2.7 W | Tested. Most CPU headroom, shortest battery life. |
+| **Pi 3B+** | Yes, drop-in | Standard 15-pin | 2.4 + 5 GHz | ~2-2.5 W | Good. Swap and go. About 10-25% longer battery life than the Pi 4. |
+| **Pi 3B** | Yes, drop-in | Standard 15-pin | 2.4 GHz only | ~1.5-2 W | Works. Slower Wi-Fi, no 5 GHz. |
+| **Pi 3A+** | Yes, drop-in | Standard 15-pin | 2.4 + 5 GHz | ~1.1 W | Very good, but hard to find. 512 MB RAM, 1 USB port. |
+| **Pi Zero 2 W** | Header fits; only 2 of 4 holes line up | 22-to-15-pin Zero cable | 2.4 GHz only | ~0.6 W | Best battery life (about 3-4x the Pi 4). Needs a spacer or foam pad for mounting, and a long enough Zero camera cable. 512 MB RAM, 1 micro-USB port. |
+| Pi 5 | Yes | 22-to-15-pin cable | 2.4 + 5 GHz | ~3 W | Not recommended. `rpi_ws281x` (RGB LEDs) does not support it, it needs a 5 V / 5 A supply, and it drains the battery fastest. Not tested. |
+| Pi Zero / Zero W (first gen) | Like the Zero 2 W | Zero cable | 2.4 GHz (W only) | ~0.5 W | Not recommended. Single-core 32-bit CPU, too slow for the camera stream and HUD together. |
+| Pi 2B and older | Yes | Standard 15-pin | None (USB dongle) | ~1.5 W | Not recommended. No Wi-Fi, slow. |
+
+All supported boards run the same 64-bit Raspberry Pi OS, so the SD card can move between them as is: Wi-Fi networks, Tailscale, the saved settings and the camera home position come along. After the move:
+
+- The Pi gets a new IP address on the LAN (the Tailscale name stays the same).
+- `arm_freq=900` in `/boot/firmware/config.txt` underclocks a Pi 4 (1.5 GHz) or 3B+ (1.4 GHz). On a Zero 2 W (1 GHz) it changes little.
+- Boards without Ethernet (Zero 2 W, 3A+): the `alphabot2-powersave` service skips the Ethernet step.
+
 ## Battery level
 
 The base board measures the battery on ADC channel 10, through a 10k/10k divider (R9/R10 in the [schematic](https://www.waveshare.com/w/upload/7/72/AlphaBot2-Pi-Schematic.pdf)), so the ADC sees half the battery voltage. The ADC reference is 3.3 V, so the reading is stuck at maximum above 6.6 V. Two Li-ion cells go from 8.4 V (full) to about 6.4 V (empty), so the stock board can only measure the last few percent.

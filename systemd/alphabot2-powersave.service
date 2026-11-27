@@ -1,13 +1,13 @@
 [Unit]
-Description=AlphaBot2 power saving (Ethernet off)
+Description=AlphaBot2 power saving (Ethernet off, skipped on boards without Ethernet)
 After=NetworkManager.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=-/usr/bin/nmcli device set eth0 managed no
-ExecStart=/usr/sbin/ip link set eth0 down
-ExecStop=/usr/sbin/ip link set eth0 up
+ExecStart=-/usr/sbin/ip link set eth0 down
+ExecStop=-/usr/sbin/ip link set eth0 up
 ExecStop=-/usr/bin/nmcli device set eth0 managed yes
 
 [Install]
